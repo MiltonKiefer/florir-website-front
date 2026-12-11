@@ -24,12 +24,12 @@ export function Carousel({ images }: CarouselProps) {
 				navigation
 				pagination={{ clickable: true }}
 				loop
-				className="w-full md:h-[400px] h-[200px]"
+				className="w-full md:h-[700px] h-[400px]"
 				style={{ borderRadius: '32px' }}
 			>
 				{images.map((img, idx) => (
 					<SwiperSlide key={idx}>
-						<div className="w-full md:h-[400px] h-[200px] relative flex items-center justify-center">
+						<div className="w-full md:h-[700px] h-[400px] relative flex items-center justify-center">
 							<Image
 								src={img.src}
 								alt={img.alt || `slide-${idx}`}
