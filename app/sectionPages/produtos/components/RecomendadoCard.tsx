@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import Image from 'next/image';
 import { Button } from '@/app/sharedComponents/ui/Button';
+import { Toast, ToastVariant } from '@/app/sharedComponents/ui/Toast';
 import { ProdutoModal } from '@/app/sharedComponents/produto/ProdutoModal';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ProdutoModalEdit } from '@/app/adminPage/produtos/components/ProdutoModalEdit';
@@ -30,18 +31,27 @@ export default function RecomendadoProduto({ produtos, adminEdit = false }: Reco
 
     const [direction, setDirection] = useState(0);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const [toast, setToast] = useState<{ message: string; variant: ToastVariant } | null>(null);
+    // Bloqueia cliques repetidos enquanto exclui
+    const isDeletingRef = useRef(false);
 
     const handleDeleteClick = () => {
         setShowDeleteConfirm(true);
     };
 
     const handleConfirmDelete = async () => {
+        // Fecha a confirmação primeiro, senão o fundo escuro dela cobre o toast
+        setShowDeleteConfirm(false);
+        if (isDeletingRef.current) return;
+
         const token = localStorage.getItem("authToken");
         if (!token) {
-            alert("Você precisa estar logado.");
+            setToast({ message: "Você precisa estar logado.", variant: "error" });
             return;
         }
 
+        isDeletingRef.current = true;
+        setToast({ message: "Excluindo produto...", variant: "info" });
         try {
             const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/produtos/${produto._id}`, {
                 method: 'DELETE',
@@ -50,15 +60,16 @@ export default function RecomendadoProduto({ produtos, adminEdit = false }: Reco
                 },
             });
             if (!res.ok) {
-                alert("Erro ao deletar produto. Tente novamente.");
+                isDeletingRef.current = false;
+                setToast({ message: "Erro ao deletar produto. Tente novamente.", variant: "error" });
                 return;
             }
-            alert("Produto deletado com sucesso!");
-            setShowDeleteConfirm(false);
-            window.location.reload();
+            setToast({ message: "Produto deletado com sucesso!", variant: "success" });
+            window.setTimeout(() => window.location.reload(), 2000);
         } catch (error) {
             console.error(error);
-            alert(`Erro ao deletar produto. Veja console para detalhes.`);
+            isDeletingRef.current = false;
+            setToast({ message: "Erro ao deletar produto. Tente novamente.", variant: "error" });
         }
     };
 
@@ -79,6 +90,15 @@ export default function RecomendadoProduto({ produtos, adminEdit = false }: Reco
 
     return (
         <div className="w-full flex flex-col items-center gap-4 bg-[#F5E7E2] py-8 mt-12 px-4">
+            {toast && (
+                <Toast
+                    message={toast.message}
+                    variant={toast.variant}
+                    // "info" indica exclusão em andamento, então fica até chegar a resposta
+                    duration={toast.variant === "success" ? 2000 : toast.variant === "info" ? 30000 : 4000}
+                    onClose={() => setToast(null)}
+                />
+            )}
             <h2 className="text-xl font-serif text-center">Produtos do Mês</h2>
             <div className="w-full max-w-3xl mx-auto flex flex-col md:flex-row items-center justify-center gap-16 mb-4">
                 <AnimatePresence initial={false} custom={direction}>

@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/app/sharedComponents/ui/Button';
 import { div } from 'framer-motion/client';
 import { TextField } from '@/app/login/components/TextField';
+import { Toast, ToastVariant } from '@/app/sharedComponents/ui/Toast';
 
 
 interface ProdutoModalProps {
@@ -62,18 +63,28 @@ export function ProdutoModalEdit({
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [previewUrlState, setPreviewUrl] = useState<string | null>(imagem ?? null);
     const [showConfirmDelete, setShowConfirmDelete] = useState(false);
+    const [toast, setToast] = useState<{ message: string; variant: ToastVariant } | null>(null);
+    // Bloqueia cliques repetidos enquanto salva ou exclui
+    const isSubmittingRef = useRef(false);
+    const [isSaving, setIsSaving] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     useEffect(() => {
         setIsRecomendado(recomendado ?? false);
     }, [recomendado]);
 
     const handleUpdate = async () => {
+        if (isSubmittingRef.current) return;
+        setToast(null);
+
         const token = localStorage.getItem("authToken");
         if (!token) {
-            alert("Você precisa estar logado.");
+            setToast({ message: "Você precisa estar logado.", variant: "error" });
             return;
         }
 
+        isSubmittingRef.current = true;
+        setIsSaving(true);
         try {
             const formData = new FormData();
             if (selectedFile) {
@@ -108,27 +119,44 @@ export function ProdutoModalEdit({
                 throw new Error(`Erro ao ${isCreating ? 'criar' : 'atualizar'} produto (${res.status}): ${text}`);
             }
 
-            alert(`Produto ${isCreating ? 'criado' : 'atualizado'} com sucesso!`);
+            setToast({
+                message: `Produto ${isCreating ? 'criado' : 'atualizado'} com sucesso!`,
+                variant: "success",
+            });
             // cleanup: liberar objectURL se houver
             if (previewUrlState && previewUrlState.startsWith('blob:')) {
                 URL.revokeObjectURL(previewUrlState);
             }
-            onClose();
-            window.location.reload();
+            window.setTimeout(() => {
+                onClose();
+                window.location.reload();
+            }, 2000);
 
-        } catch (error) {
-            console.error(error);
-            alert(`Erro ao ${isCreating ? 'criar' : 'atualizar'} produto. Veja console para detalhes.`);
+        } catch {
+            isSubmittingRef.current = false;
+            setToast({
+                message: `Erro ao ${isCreating ? 'criar' : 'atualizar'} produto. Tente novamente.`,
+                variant: "error",
+            });
+        } finally {
+            setIsSaving(false);
         }
     };
 
     const handleDelete = async () => {
+        // Fecha a confirmação primeiro, senão o fundo escuro dela cobre o toast
+        setShowConfirmDelete(false);
+        if (isSubmittingRef.current) return;
+        setToast(null);
+
         const token = localStorage.getItem("authToken");
         if (!token) {
-            alert("Você precisa estar logado.");
+            setToast({ message: "Você precisa estar logado.", variant: "error" });
             return;
         }
 
+        isSubmittingRef.current = true;
+        setIsDeleting(true);
         try {
             const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/produtos/${_id}`, {
                 method: 'DELETE',
@@ -137,17 +165,22 @@ export function ProdutoModalEdit({
                 },
             });
             if (!res.ok) {
-                alert("Erro ao deletar produto. Tente novamente.");
+                isSubmittingRef.current = false;
+                setToast({ message: "Erro ao deletar produto. Tente novamente.", variant: "error" });
                 return;
             }
-            alert("Produto deletado com sucesso!");
-            onClose();
-            window.location.reload();
+            setToast({ message: "Produto deletado com sucesso!", variant: "success" });
+            // Espera o toast aparecer antes de fechar e recarregar
+            window.setTimeout(() => {
+                onClose();
+                window.location.reload();
+            }, 2000);
         } catch (error) {
-            console.error(error);
-            alert(`Erro ao deletar produto. Veja console para detalhes.`);
+            isSubmittingRef.current = false;
+            setToast({ message: `Erro ao deletar produto: ${error instanceof Error ? error.message : 'Erro desconhecido'}`, variant: "error" });
+        } finally {
+            setIsDeleting(false);
         }
-        setShowConfirmDelete(false);
     }
 
     useEffect(() => {
@@ -167,7 +200,7 @@ export function ProdutoModalEdit({
         if (!file) return;
 
         if (!file.type.startsWith('image/')) {
-            alert('Escolha uma imagem válida.');
+            setToast({ message: 'Escolha uma imagem válida.', variant: "error" });
             return;
         }
 
@@ -193,6 +226,14 @@ export function ProdutoModalEdit({
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                 >
+                    {toast && (
+                        <Toast
+                            message={toast.message}
+                            variant={toast.variant}
+                            duration={toast.variant === "success" ? 2000 : 4000}
+                            onClose={() => setToast(null)}
+                        />
+                    )}
                     {/* Fundo escurecido */}
                     <div
                         className="absolute inset-0 bg-black/70"
@@ -326,11 +367,11 @@ export function ProdutoModalEdit({
                             </div>
                             {!isCreating &&(
                             <div className="flex gap-4 mb-2">
-                                <Button text="REMOVER PRODUTO" buttonColor="red" isDelete={true} width="100%" onClick={() => setShowConfirmDelete(true)}/>
+                                <Button text={isDeleting ? "REMOVENDO..." : "REMOVER PRODUTO"} buttonColor="red" isDelete={true} width="100%" disabled={isSaving || isDeleting} onClick={() => setShowConfirmDelete(true)}/>
                             </div>
                             )}
                             <div className="flex gap-4 pb-12">
-                                <Button text={isCreating ? "CRIAR" : "ATUALIZAR"} buttonColor="dark" width="50%" onClick={handleUpdate} />
+                                <Button text={isSaving ? "SALVANDO..." : isCreating ? "CRIAR" : "ATUALIZAR"} buttonColor="dark" width="50%" disabled={isSaving || isDeleting} onClick={handleUpdate} />
                                 <Button text="CANCELAR" buttonColor="black" width="50%" onClick={onClose} />
                             </div>
                         </div>

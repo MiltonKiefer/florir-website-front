@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { TextField } from './components/TextField';
 import { SectionTitle } from '../sharedComponents/ui/SectionTitle';
 import { Button } from '../sharedComponents/ui/Button';
+import { Toast, ToastVariant } from '../sharedComponents/ui/Toast';
 import Image from 'next/image';
 import { Header } from '../sharedComponents/layout/Header';
 
@@ -12,10 +13,11 @@ export default function LoginPage() {
     const [email, setEmail] = useState("");
     const [senha, setSenha] = useState("");
     const [loading, setLoading] = useState(false);
+    const [toast, setToast] = useState<{ message: string; variant: ToastVariant } | null>(null);
 
     async function handleLogin(e: React.FormEvent) {
-        console.log(API_BASE_URL);
         e.preventDefault();
+        setToast(null); // um erro repetido ganha um toast novo, com o tempo completo
         setLoading(true);
         try {
             const res = await fetch(`${API_BASE_URL}/users/login`, {
@@ -25,18 +27,19 @@ export default function LoginPage() {
             });
             if (res.ok) {
                 const data = await res.json();
-                console.log(data);
                 localStorage.setItem("authToken", data.data.token); // Salva o token
                 localStorage.setItem("userId", data.data.userId);
                 localStorage.setItem("username", data.data.username);
                 
-                alert("Login realizado com sucesso!");
-                window.location.href = "/adminPage/produtos"; // Redireciona
+                window.setTimeout(() => {
+                    window.location.href = "/adminPage/produtos";
+                }, 1000);
+                setToast({ message: "Login realizado com sucesso!", variant: "success" });
             } else {
-                alert("E-mail ou senha inválidos.");
+                setToast({ message: "E-mail ou senha inválidos.", variant: "error" });
             }
-        } catch (err) {
-            alert("Erro ao conectar ao servidor.");
+        } catch {
+            setToast({ message: "Erro ao conectar ao servidor.", variant: "error" });
         } finally {
             setLoading(false);
         }
@@ -51,6 +54,14 @@ export default function LoginPage() {
             <Header
                 navLinks={navLinks}
             />
+            {toast && (
+                <Toast
+                    message={toast.message}
+                    variant={toast.variant}
+                    duration={toast.variant === "success" ? 2000 : 4000}
+                    onClose={() => setToast(null)}
+                />
+            )}
             <div className="flex flex-col items-center justify-center min-h-screen bg-background-primary">
                 <SectionTitle
                     title="Login de Usuário"

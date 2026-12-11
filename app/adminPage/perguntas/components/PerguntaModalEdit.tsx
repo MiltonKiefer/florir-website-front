@@ -1,7 +1,8 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/app/sharedComponents/ui/Button';
 import { TextField } from '@/app/login/components/TextField';
+import { Toast, ToastVariant } from '@/app/sharedComponents/ui/Toast';
 
 interface PerguntaModalEditProps {
   _id?: string;
@@ -25,6 +26,10 @@ export function PerguntaModalEdit({
   const [respostaLocal, setRespostaLocal] = useState(resposta ?? '');
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [toast, setToast] = useState<{ message: string; variant: ToastVariant } | null>(null);
+  // Bloqueia cliques repetidos enquanto salva ou exclui
+  const isSubmittingRef = useRef(false);
 
   // Sincroniza quando modal abrir / props mudarem
   useEffect(() => {
@@ -46,13 +51,20 @@ export function PerguntaModalEdit({
   const isValid = perguntaLocal.trim().length > 0 && respostaLocal.trim().length > 0;
 
   const handleSave = async () => {
+    if (isSubmittingRef.current) return;
+    setToast(null);
+
     if (!isValid) {
-      alert('Preencha a pergunta e a resposta antes de salvar.');
+      setToast({ message: 'Preencha a pergunta e a resposta antes de salvar.', variant: 'warning' });
       return;
     }
     const token = localStorage.getItem('authToken');
-    if (!token) { alert('Você precisa estar logado.'); return; }
+    if (!token) {
+      setToast({ message: 'Você precisa estar logado.', variant: 'error' });
+      return;
+    }
 
+    isSubmittingRef.current = true;
     setIsSaving(true);
     try {
       const payload = {
@@ -79,25 +91,35 @@ export function PerguntaModalEdit({
         throw new Error(`Erro ao ${isCreating ? 'criar' : 'atualizar'} pergunta (${res.status}): ${text}`);
       }
 
-      alert(`Pergunta ${isCreating ? 'criada' : 'atualizada'} com sucesso!`);
-      onClose();
-      window.location.reload();
+      setToast({ message: `Pergunta ${isCreating ? 'criada' : 'atualizada'} com sucesso!`, variant: 'success' });
+      // Espera o toast aparecer antes de fechar e recarregar
+      window.setTimeout(() => {
+        onClose();
+        window.location.reload();
+      }, 2000);
     } catch (err) {
       console.error(err);
-      alert(`Erro ao ${isCreating ? 'criar' : 'atualizar'} pergunta. Veja console para detalhes.`);
+      isSubmittingRef.current = false;
+      setToast({ message: `Erro ao ${isCreating ? 'criar' : 'atualizar'} pergunta. Tente novamente.`, variant: 'error' });
     } finally {
       setIsSaving(false);
-      setShowConfirmDelete(false);
     }
   };
 
   const handleDelete = async () => {
+    // Fecha a confirmação primeiro, senão o fundo escuro dela cobre o toast
+    setShowConfirmDelete(false);
+    if (isSubmittingRef.current) return;
+    setToast(null);
+
     const token = localStorage.getItem('authToken');
     if (!token) {
-      alert('Você precisa estar logado.');
+      setToast({ message: 'Você precisa estar logado.', variant: 'error' });
       return;
-    
     }
+
+    isSubmittingRef.current = true;
+    setIsDeleting(true);
     try {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/perguntas/${_id}`, {
         method: 'DELETE',
@@ -105,18 +127,22 @@ export function PerguntaModalEdit({
       });
 
       if (!res.ok) {
-        alert('Erro ao deletar pergunta. Tente novamente.');
+        isSubmittingRef.current = false;
+        setToast({ message: 'Erro ao deletar pergunta. Tente novamente.', variant: 'error' });
         return;
       }
 
-      alert('Pergunta deletada com sucesso!');
-      onClose();
-      window.location.reload();
+      setToast({ message: 'Pergunta deletada com sucesso!', variant: 'success' });
+      window.setTimeout(() => {
+        onClose();
+        window.location.reload();
+      }, 2000);
     } catch (err) {
       console.error(err);
-      alert('Erro ao deletar pergunta. Veja console para detalhes.');
+      isSubmittingRef.current = false;
+      setToast({ message: 'Erro ao deletar pergunta. Tente novamente.', variant: 'error' });
     } finally {
-      setShowConfirmDelete(false);
+      setIsDeleting(false);
     }
   };
 
@@ -128,6 +154,14 @@ export function PerguntaModalEdit({
           className="fixed inset-0 z-50 flex items-center justify-center"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         >
+          {toast && (
+            <Toast
+              message={toast.message}
+              variant={toast.variant}
+              duration={toast.variant === 'success' ? 2000 : 4000}
+              onClose={() => setToast(null)}
+            />
+          )}
           <div className="absolute inset-0 bg-black/70" onClick={onClose} />
           <motion.div
             className="relative rounded-[32px] p-6 md:p-10 max-w-[900px] w-full gap-8 shadow-2xl z-10 bg-[#FCECEC] overflow-y-auto modal-scrollbar"
@@ -162,9 +196,9 @@ export function PerguntaModalEdit({
 
             <div className="flex gap-4 mt-6">
               {!isCreating && (
-                <Button text="REMOVER PERGUNTA" buttonColor="red" isDelete={true} onClick={() => setShowConfirmDelete(true)} />
+                <Button text={isDeleting ? 'REMOVENDO...' : 'REMOVER PERGUNTA'} buttonColor="red" isDelete={true} disabled={isSaving || isDeleting} onClick={() => setShowConfirmDelete(true)} />
               )}
-              <Button text={isCreating ? 'CRIAR' : 'ATUALIZAR'} buttonColor="dark" onClick={handleSave} />
+              <Button text={isSaving ? 'SALVANDO...' : isCreating ? 'CRIAR' : 'ATUALIZAR'} buttonColor="dark" disabled={isSaving || isDeleting} onClick={handleSave} />
               <Button text="CANCELAR" buttonColor="black" onClick={onClose} />
             </div>
           </motion.div>
