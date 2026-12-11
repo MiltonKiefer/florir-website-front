@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { motion } from "framer-motion";
-import { MdOpacity } from "react-icons/md";
 
 interface PhotoStackProps {
   images: { src: string; alt: string }[];
