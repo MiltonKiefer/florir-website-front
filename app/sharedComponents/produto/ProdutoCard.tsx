@@ -1,6 +1,7 @@
-import { ReactNode, useState } from 'react';
+import { ReactNode, useState, useRef } from 'react';
 import Image from 'next/image';
 import { Button } from '@/app/sharedComponents/ui/Button';
+import { Toast, ToastVariant } from '@/app/sharedComponents/ui/Toast';
 import { ProdutoModal } from './ProdutoModal';
 import { ProdutoModalEdit } from '@/app/adminPage/produtos/components/ProdutoModalEdit';
 import { div } from 'framer-motion/client';
@@ -37,6 +38,9 @@ export function ProdutoCard({
     const [editModalOpen, setEditModalOpen] = useState(false);
     const [deleteId, setDeleteId] = useState<string | null>(null);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const [toast, setToast] = useState<{ message: string; variant: ToastVariant } | null>(null);
+    // Bloqueia cliques repetidos enquanto exclui
+    const isDeletingRef = useRef(false);
 
     const handleDeleteClick = () => {
         setDeleteId(_id);
@@ -44,12 +48,18 @@ export function ProdutoCard({
     };
 
     const handleConfirmDelete = async () => {
+        // Fecha a confirmação primeiro, senão o fundo escuro dela cobre o toast
+        setShowDeleteConfirm(false);
+        if (isDeletingRef.current) return;
+
         const token = localStorage.getItem("authToken");
         if (!token) {
-            alert("Você precisa estar logado.");
+            setToast({ message: "Você precisa estar logado.", variant: "error" });
             return;
         }
 
+        isDeletingRef.current = true;
+        setToast({ message: "Excluindo produto...", variant: "info" });
         try {
             const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/produtos/${deleteId}`, {
                 method: 'DELETE',
@@ -58,20 +68,30 @@ export function ProdutoCard({
                 },
             });
             if (!res.ok) {
-                alert("Erro ao deletar produto. Tente novamente.");
+                isDeletingRef.current = false;
+                setToast({ message: "Erro ao deletar produto. Tente novamente.", variant: "error" });
                 return;
             }
-            alert("Produto deletado com sucesso!");
-            setShowDeleteConfirm(false);
-            window.location.reload();
+            setToast({ message: "Produto deletado com sucesso!", variant: "success" });
+            window.setTimeout(() => window.location.reload(), 2000);
         } catch (error) {
             console.error(error);
-            alert(`Erro ao deletar produto. Veja console para detalhes.`);
+            isDeletingRef.current = false;
+            setToast({ message: "Erro ao deletar produto. Tente novamente.", variant: "error" });
         }
     };
 
     return (
         <>
+            {toast && (
+                <Toast
+                    message={toast.message}
+                    variant={toast.variant}
+                    // "info" indica exclusão em andamento, então fica até chegar a resposta
+                    duration={toast.variant === "success" ? 2000 : toast.variant === "info" ? 30000 : 4000}
+                    onClose={() => setToast(null)}
+                />
+            )}
             <div className="bg-background-primary rounded-[28px] p-6 flex flex-col w-[300px]
             transition duration-500 ease-in-out hover:scale-102 hover:shadow-xl">
                 <div className="w-[250px] h-[250px] mb-4 overflow-hidden rounded-[18px] relative">

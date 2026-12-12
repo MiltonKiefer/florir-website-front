@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '../ui/Button';
+import { Toast, ToastVariant } from '../ui/Toast';
 import { PerguntaModalEdit } from '@/app/adminPage/perguntas/components/PerguntaModalEdit';
 
 interface QuestionProps {
@@ -17,21 +18,39 @@ export function Question({ _id, pergunta, resposta, delay = 0, adminEdit = false
     const [editOpen, setEditOpen] = useState(false); // novo: controla modal de edição
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
+    const [toast, setToast] = useState<{ message: string; variant: ToastVariant } | null>(null);
+    // Bloqueia cliques repetidos enquanto exclui
+    const isDeletingRef = useRef(false);
+
     const handleDelete = async () => {
+        // Fecha a confirmação primeiro, senão o fundo escuro dela cobre o toast
+        setShowDeleteConfirm(false);
+        if (isDeletingRef.current) return;
+
         const token = localStorage.getItem('authToken');
-        if (!token) { alert('Você precisa estar logado.'); return; }
+        if (!token) {
+            setToast({ message: 'Você precisa estar logado.', variant: 'error' });
+            return;
+        }
+
+        isDeletingRef.current = true;
+        setToast({ message: 'Excluindo pergunta...', variant: 'info' });
         try {
             const res = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/perguntas/${_id}`, {
                 method: 'DELETE',
                 headers: { Authorization: `Bearer ${token}` },
             });
-            if (!res.ok) { alert('Erro ao deletar pergunta. Tente novamente.'); return; }
-            alert('Pergunta deletada com sucesso!');
-            setShowDeleteConfirm(false);
-            window.location.reload();
+            if (!res.ok) {
+                isDeletingRef.current = false;
+                setToast({ message: 'Erro ao deletar pergunta. Tente novamente.', variant: 'error' });
+                return;
+            }
+            setToast({ message: 'Pergunta deletada com sucesso!', variant: 'success' });
+            window.setTimeout(() => window.location.reload(), 2000);
         } catch (err) {
             console.error(err);
-            alert('Erro ao deletar pergunta. Veja console para detalhes.');
+            isDeletingRef.current = false;
+            setToast({ message: 'Erro ao deletar pergunta. Tente novamente.', variant: 'error' });
         }
     };
 
@@ -43,6 +62,15 @@ export function Question({ _id, pergunta, resposta, delay = 0, adminEdit = false
             viewport={{ once: true }}
             className="mb-6 w-full md:px-36 px-16 my-8"
         >
+            {toast && (
+                <Toast
+                    message={toast.message}
+                    variant={toast.variant}
+                    // "info" indica exclusão em andamento, então fica até chegar a resposta
+                    duration={toast.variant === 'success' ? 2000 : toast.variant === 'info' ? 30000 : 4000}
+                    onClose={() => setToast(null)}
+                />
+            )}
             <button
                 className="flex items-center w-full text-left"
                 onClick={() => setOpen(!open)}
